@@ -15,7 +15,7 @@ const filters=many('[data-filter]');
 const thumbList=one('.thumbs');
 const types={social:'Social content',video:'Video',insight:'Performance report'};
 const listOrder=['s24','s13','b02','s18','s20','h01','s11','s07','s25','b04','h02','s12','s19','s23','s06','h04','s10','b05','s15','s21','s09','s14','s22','s08','s16','s03','b01','h03','h00','b03','s02','s04','s05','s17','b00','h05','m03','m00','m02','m04','m01','v00','v01','v02','v03'];
-const sorted=[...new Set([...listOrder,...Object.keys(work)])].filter(k=>work[k]);
+const sorted=[...new Set([...(projects.sellerexa?.items||[]),...listOrder,...Object.keys(work)])].filter(k=>work[k]);
 const group=type=>sorted.filter(k=>work[k].type===type);
 const symbol = name => '<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
 let active='projects', sequence=[], position=0, returnFocus;
@@ -73,6 +73,17 @@ function launch(title){
   if(!dialog.open) dialog.showModal();
   one('.close').focus({preventScroll:true});
 }
+// A portfolio visit only loads the saved covers. Connect to Instagram on selection.
+function playReel(entry){
+  if(!/^[a-zA-Z0-9_-]{11}$/.test(entry.reel))return;
+  const frame=document.createElement('iframe');
+  frame.title='Instagram reel · '+entry.title;
+  frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
+  frame.allowFullscreen=true;
+  frame.referrerPolicy='strict-origin-when-cross-origin';
+  frame.src='https://www.instagram.com/reel/'+entry.reel+'/embed/';
+  screenEl.append(frame);
+}
 function play(src,poster,title){
   const player=document.createElement('video');
   player.controls=true;
@@ -101,7 +112,10 @@ function showAt(index){
   clearMedia();
   const key=sequence[position], entry=work[key], video=entry.type==='video';
   one('#medium').textContent=(entry.subbrand || (entry.client===one('#media-title').textContent?types[entry.type]:entry.client))+(video?'  /  '+entry.duration:'');
+  if(entry.reel)one('#medium').textContent='SellerExa  /  '+entry.duration+(entry.views?'  /  '+entry.views+' views':'');
   one('#caption').textContent=entry.title;
+  dialog.classList.toggle('is-reel',!!entry.reel);
+  one('.original').textContent=entry.reel?'Open on Instagram ↗':'Open original';
   one('#description').textContent=entry.description;
   one('.original').href=entry.drive?'https://drive.google.com/file/d/'+entry.drive+'/view':entry.src;
   one('#count').textContent=(position+1)+' of '+sequence.length;
@@ -109,7 +123,9 @@ function showAt(index){
   zoom.hidden=video;
   zoom.textContent='Zoom image';
   zoom.setAttribute('aria-pressed','false');
-  if(video){
+  if(entry.reel){
+    playReel(entry);
+  }else if(video){
     play(entry.src,entry.thumb,entry.title);
   }else{
     const picture=new Image();
@@ -146,6 +162,10 @@ on(document,'click',event=>{
   const {project,item}=target.dataset;
   if(project){
     const p=projects[project];if(!p)return;
+    if(target.tagName==='A'){
+      if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      event.preventDefault();
+    }
     openGallery(p.items,Math.max(p.items.indexOf(target.dataset.start),0),p.name);
   }else{
     if(!work[item])return;
@@ -200,10 +220,7 @@ async function latest(){
    if(response.status===204)return;
    if(response.status===404){location.replace('./#work');return}
    if(!response.ok||!response.headers.get('Content-Type')?.startsWith('text/html'))return;
-   const html=(await response.text())
-     .replaceAll('https://abdullahyousaf-creator.github.io/abdullah-hameed/',location.origin+'/')
-     .replaceAll('href="./index.html#','href="./#')
-     .replaceAll('href="./index.html?project=','href="./?project=');
+   const html=await response.text();
    if(engaged)return;
    const fresh=new DOMParser().parseFromString(html,'text/html');
    if(fresh.documentElement.dataset.projectPage!==slug||!fresh.querySelector('#data')||!fresh.querySelector('#main'))return;
